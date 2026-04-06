@@ -1,0 +1,160 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fasal Hisab Pro</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+body{font-family:Arial;margin:0;background:linear-gradient(135deg,#4CAF50,#1B5E20);} 
+.app{max-width:420px;margin:auto;background:#fff;min-height:100vh;border-radius:20px 20px 0 0;overflow:hidden}
+.header{background:#2E7D32;color:#fff;padding:15px;text-align:center;font-size:20px;font-weight:bold}
+.container{padding:15px}
+label{font-weight:bold;display:block;margin-top:10px}
+input,select{width:100%;padding:10px;margin-top:5px;border-radius:8px;border:1px solid #ccc}
+button{width:100%;padding:12px;margin-top:10px;border:none;border-radius:8px;font-size:15px;cursor:pointer}
+.calc{background:#2E7D32;color:#fff}
+.add{background:#6A1B9A;color:#fff}
+.print{background:#0288D1;color:#fff}
+.clear{background:#c62828;color:#fff}
+.result,.history{margin-top:15px;background:#f1f8e9;padding:10px;border-radius:10px}
+.item{border-bottom:1px solid #ccc;padding:5px 0;font-size:14px}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="header">Fasal Hisab Pro</div>
+<div class="container"><label>Shop Name</label> <input type="text" id="shop" placeholder="Mandi Shop Name">
+
+<label>Customer Name</label> <input type="text" id="name">
+
+<label>Crop</label> <select id="crop"><option>Gandum</option><option>Kapas</option></select>
+
+<label>Total Weight (kg)</label> <input type="number" id="weight">
+
+<label>Rate per kg</label> <input type="number" id="rate">
+
+<label>Cut System</label> <select id="cutType"><option value="50">Per 50kg</option><option value="40">Per 40kg</option></select>
+
+<label>Cut (kg)</label> <input type="number" id="cut" value="1">
+
+<button class="calc" onclick="calculate()">Calculate</button> <button class="add" onclick="addCalculation()">Add Calculation</button> <button class="print" onclick="downloadPDF()">Download Receipt PDF</button> <button class="clear" onclick="clearHistory()">Clear History</button>
+
+<div class="result" id="result"></div>
+<div class="history" id="history"><b>History</b></div></div></div><script>
+let current = {};
+let allCalculations = [];
+
+function calculate(){
+let shop=document.getElementById('shop').value;
+let name=document.getElementById('name').value;
+let crop=document.getElementById('crop').value;
+let weight=parseFloat(document.getElementById('weight').value);
+let rate=parseFloat(document.getElementById('rate').value);
+let cutPer=parseFloat(document.getElementById('cut').value);
+let type=parseFloat(document.getElementById('cutType').value);
+
+if(!weight||!rate){alert('Fill all fields');return;}
+
+let bags=weight/type;
+let cut=bags*cutPer;
+let finalW=weight-cut;
+let price=finalW*rate;
+let mnd=Math.floor(finalW/40);
+let kg=(finalW%40).toFixed(2);
+
+// ✅ convert rate per 40kg
+let rate40 = rate * 40;
+
+current={shop,name,crop,rate,rate40,finalW,price,mnd,kg};
+
+document.getElementById('result').innerHTML=`
+Name: ${name}<br>
+Final: ${finalW.toFixed(2)} kg<br>
+Maund: ${mnd} mnd ${kg} kg<br>
+Rate: Rs ${rate40.toFixed(2)} (per 40kg)<br>
+Total: Rs ${price.toFixed(2)}
+`;
+}
+
+function addCalculation(){
+if(!current.price){alert('Calculate first');return;}
+
+allCalculations.push(current);
+saveHistory(current);
+showHistory();
+
+// clear form
+
+document.getElementById('name').value='';
+document.getElementById('weight').value='';
+document.getElementById('rate').value='';
+document.getElementById('cut').value='1';
+document.getElementById('crop').selectedIndex=0;
+document.getElementById('cutType').selectedIndex=0;
+document.getElementById('result').innerHTML='';
+
+current = {};
+}
+
+function saveHistory(data){
+let h=JSON.parse(localStorage.getItem('history'))||[];
+h.unshift(data);
+localStorage.setItem('history',JSON.stringify(h));
+}
+
+function showHistory(){
+let h=JSON.parse(localStorage.getItem('history'))||[];
+let html='<b>History</b>';
+h.slice(0,5).forEach(i=>{
+html+=`<div class='item'>${i.name||'-'} | ${i.finalW.toFixed(0)}kg | Rs ${i.price.toFixed(0)}</div>`;
+});
+document.getElementById('history').innerHTML=html;
+}
+
+function clearHistory(){
+localStorage.removeItem('history');
+showHistory();
+}
+
+async function downloadPDF(){
+if(allCalculations.length==0){alert('Add calculations first');return;}
+
+const { jsPDF } = window.jspdf;
+let doc = new jsPDF();
+
+let y=10;
+let shop=allCalculations[0].shop || "Mandi Shop";
+
+doc.setFontSize(16);
+doc.text(shop,10,y);
+y+=10;
+
+doc.setFontSize(12);
+doc.text("Fasal Receipt",10,y);
+y+=10;
+
+let date=new Date().toLocaleString();
+doc.text("Date: "+date,10,y);
+y+=10;
+
+allCalculations.forEach((c,i)=>{
+ doc.text(`--- Entry ${i+1} ---`,10,y); y+=8;
+ doc.text(`Name: ${c.name}`,10,y); y+=8;
+ doc.text(`Crop: ${c.crop}`,10,y); y+=8;
+ doc.text(`Rate: Rs ${c.rate40.toFixed(2)} per 40kg`,10,y); y+=8;
+ doc.text(`Weight: ${c.finalW.toFixed(2)} kg`,10,y); y+=8;
+ doc.text(`Maund: ${c.mnd} mnd ${c.kg} kg`,10,y); y+=8;
+ doc.text(`Total: Rs ${c.price.toFixed(2)}`,10,y); y+=10;
+});
+
+doc.text("Signature: __________",10,280);
+
+doc.save("Fasal_Receipt.pdf");
+}
+
+showHistory();
+</script><footer style="text-align:center;padding:15px;font-size:13px;background:#f1f1f1;margin-top:10px;">
+  <div><b>Website Developer</b></div>
+  <div>Designed & Developed with ❤️ by <a href="https://muhammad-junaid-khan.github.io/portfolio-hub/" target="_blank">Muhammad Junaid Khan</a></div>
+</footer></body>
+</html>
